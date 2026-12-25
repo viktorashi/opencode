@@ -24,6 +24,8 @@ type SubstituteInput = ParseSource & {
   format?: "text"
   /** Collects the resolved path of every {file:path} the text reads. */
   references?: Set<string>
+  /** Runs before each file read so consumers can install watches without a read-before-watch gap. */
+  beforeRead?: (path: string) => Effect.Effect<void>
 }
 
 const replaceEnv = (text: string, env: Record<string, string | undefined> | undefined, escape: boolean) =>
@@ -93,6 +95,7 @@ const substituteTokens = Effect.fnUntraced(function* (input: SubstituteInput) {
     const expandedPath = filePath.startsWith("~/") ? path.join(os.homedir(), filePath.slice(2)) : filePath
     const resolvedPath = path.resolve(configDir, expandedPath)
     input.references?.add(resolvedPath)
+    if (input.beforeRead) yield* input.beforeRead(resolvedPath)
     // Like a missing {env:VAR}, a missing or unreadable file substitutes empty so one stale secret
     // reference cannot take down every Location that loads this config.
     const fileContent = yield* fs.readFileString(resolvedPath).pipe(
