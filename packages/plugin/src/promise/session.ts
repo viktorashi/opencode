@@ -259,7 +259,7 @@ export type SessionDomain = Pick<
   | "form"
 > &
   Pick<ExperimentalSessionApi, "wait" | "instructions"> & {
-    /** Trusted server-only lookup; unlike the public session API, includes the workspace ID. */
+    /** Server-plugin lookup of the current session location, including its workspace ID. */
     readonly location: (input: {
       readonly sessionID: string
     }) => Promise<{ readonly directory: string; readonly workspaceID?: string }>

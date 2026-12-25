@@ -644,7 +644,7 @@ it.effect("normalizes Promise plugin API inputs through JSON", () =>
   }),
 )
 
-it.live("exposes internal session locations to Effect and Promise plugins only", () =>
+it.live("exposes the trusted session location lookup to Effect and Promise plugins", () =>
   Effect.gen(function* () {
     const plugins = yield* Plugin.Service
     const sessions = yield* Session.Service
@@ -717,6 +717,87 @@ it.live("exposes internal session locations to Effect and Promise plugins only",
     yield* sessions.move({ sessionID: normal.id, directory: destination })
     expect(yield* lookup({ sessionID: normal.id }).pipe(Effect.orDie)).toEqual({ directory: destination })
     expect(yield* Effect.promise(() => promise({ sessionID: normal.id }))).toEqual({ directory: destination })
+  }),
+)
+
+const loadPromiseSession = Effect.gen(function* () {
+  const plugins = yield* Plugin.Service
+  let session: SessionDomain | undefined
+  yield* plugins.activate([
+    {
+      ...fromPromise({
+        id: "promise-location-errors",
+        setup(ctx) {
+          session = ctx.session
+        },
+      }),
+      revision: "1",
+    },
+  ])
+  yield* plugins.awaitActivation
+  if (!session) return yield* Effect.die("Promise plugin did not start")
+  return session
+})
+
+it.live("maps missing session location errors like session.get", () =>
+  Effect.gen(function* () {
+    const session = yield* loadPromiseSession
+    const sessionID = SessionSchema.ID.create()
+    const getError = yield* Effect.promise(() =>
+      session.get({ sessionID }).then(
+        () => undefined,
+        (error) => error,
+      ),
+    )
+    const locationError = yield* Effect.promise(() =>
+      session.location({ sessionID }).then(
+        () => undefined,
+        (error) => error,
+      ),
+    )
+    expect(getError).toMatchObject({
+      _tag: "SessionNotFoundError",
+      sessionID,
+      message: `Session not found: ${sessionID}`,
+    })
+    expect(locationError).toMatchObject({
+      _tag: "SessionNotFoundError",
+      sessionID,
+      message: `Session not found: ${sessionID}`,
+    })
+    expect(Object.getPrototypeOf(locationError)).toBe(Object.getPrototypeOf(getError))
+  }),
+)
+
+it.live("rejects invalid session location inputs asynchronously", () =>
+  Effect.gen(function* () {
+    const session = yield* loadPromiseSession
+    const calls = [
+      () => {
+        // @ts-expect-error Test a JavaScript caller passing null.
+        return session.location(null)
+      },
+      () => {
+        // @ts-expect-error Test a JavaScript caller omitting the input.
+        return session.location(undefined)
+      },
+      () => {
+        // @ts-expect-error Test a JavaScript caller omitting sessionID.
+        return session.location({})
+      },
+      () => session.location({ sessionID: "invalid" }),
+    ]
+    for (const call of calls) {
+      const promise = yield* Effect.sync(call)
+      expect(promise).toBeInstanceOf(Promise)
+      const rejected = yield* Effect.promise(() =>
+        promise.then(
+          () => false,
+          () => true,
+        ),
+      )
+      expect(rejected).toBe(true)
+    }
   }),
 )
 
