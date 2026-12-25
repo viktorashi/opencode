@@ -725,6 +725,12 @@ export function fromPromise(plugin: Plugin) {
             list: adaptApiMethod(SessionEndpoints["session.list"], host.session.list),
             create: adaptApiMethod(SessionEndpoints["session.create"], host.session.create),
             get: adaptApiMethod(SessionEndpoints["session.get"], host.session.get),
+            location: (input) =>
+              run(
+                Schema.decodeUnknownEffect(Session.ID)(input.sessionID).pipe(
+                  Effect.flatMap((sessionID) => host.session.location({ sessionID })),
+                ),
+              ),
             remove: adaptApiMethod(SessionEndpoints["session.remove"], host.session.remove),
             switchAgent: adaptApiMethod(SessionEndpoints["session.switchAgent"], host.session.switchAgent),
             switchModel: adaptApiMethod(SessionEndpoints["session.switchModel"], host.session.switchModel),
